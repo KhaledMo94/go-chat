@@ -7,9 +7,11 @@ import (
 	"github.com/KhaledMo94/go-chat/internal/config/postgres"
 	"github.com/KhaledMo94/go-chat/internal/config/redis"
 	"github.com/KhaledMo94/go-chat/internal/handler"
+	"github.com/KhaledMo94/go-chat/internal/hub"
 	"github.com/KhaledMo94/go-chat/internal/logger"
-	repo "github.com/KhaledMo94/go-chat/internal/repository/postgres"
+	userrepo "github.com/KhaledMo94/go-chat/internal/repository/postgres"
 	redisrepo "github.com/KhaledMo94/go-chat/internal/repository/redis"
+	"github.com/KhaledMo94/go-chat/internal/server"
 	"github.com/KhaledMo94/go-chat/internal/service"
 )
 
@@ -41,13 +43,23 @@ func run() error {
 	}
 	defer cache.Close()
 
-	users := repo.NewUserRepository(db)
-	userService := service.NewUserService(users, users, users, users)
-	heartbeats := service.NewHeartbeatService(redisrepo.NewHeartbeatRepository(cache, cfg.Redis.HeartbeatSeconds))
-	router, _ := handler.NewRouter([]handler.NamedPinger{
+	userRepository := userrepo.NewUserRepository(db)
+	userService := service.NewUserService(userRepository, userRepository, userRepository, userRepository)
+
+	heartbeatRepository := redisrepo.NewHeartbeatRepository(cache, cfg.Redis.HeartbeatSeconds)
+	heartbeatService := service.NewHeartbeatService(heartbeatRepository)
+	heartbeatHandler := handler.NewHeartbeat(heartbeatService)
+
+	healthHandler := handler.NewHealth([]handler.NamedPinger{
 		{Name: "postgres", Pinger: db},
 		{Name: "redis", Pinger: cache},
-	}, handler.Authenticate(userService), handler.NewHeartbeat(heartbeats))
+	})
+
+	chatHub := hub.NewHub()
+	go chatHub.Run()
+
+	h := handler.New(healthHandler, heartbeatHandler, handler.NewSocket(chatHub), handler.Authenticate(userService))
+	srv := server.New(":8080", h.Routes())
 	logger.Info("listening", "addr", ":8080")
-	return router.Run(":8080")
+	return srv.Start()
 }
