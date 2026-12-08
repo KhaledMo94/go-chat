@@ -23,14 +23,14 @@ func NewHub() *Hub {
 func (h *Hub) Run() {
 	for {
 		select {
-		case client := <-h.Register:
-			h.Clients[client] = true
+			case client := <-h.Register:
+				h.Clients[client] = true
 
-		case client := <-h.Unregister:
-			h.removeClient(client)
+			case client := <-h.Unregister:
+				h.removeClient(client)
 
-		case message := <-h.Broadcast:
-			h.broadcastMessage(message)
+			case message := <-h.Broadcast:
+				h.broadcastMessage(message)
 		}
 	}
 }

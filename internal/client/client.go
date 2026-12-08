@@ -63,6 +63,7 @@ func (c *Client) ReadPump() {
 	}
 
 }
+
 func (c *Client) WritePump() {
 	ticker := time.NewTicker(pingPeriod)
 
