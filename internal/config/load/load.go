@@ -14,6 +14,7 @@ import (
 type Config struct {
 	Postgres postgres.Config
 	Redis    redis.Config
+	ServerID string
 }
 
 func Load() (Config, error) {
@@ -29,8 +30,11 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-
-	return Config{Postgres: pg, Redis: rd}, nil
+	serverID := strings.TrimSpace(os.Getenv("SERVER_ID"))
+	if serverID == "" {
+		return Config{}, fmt.Errorf("SERVER_ID is required")
+	}
+	return Config{Postgres: pg, Redis: rd, ServerID: serverID}, nil
 }
 
 func loadDotEnv(path string) error {

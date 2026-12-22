@@ -16,7 +16,6 @@ type Config struct {
 	DB               int
 	PoolSize         int
 	MinIdleConns     int
-	HeartbeatSeconds int
 }
 
 // Option sets one Config field. Later options override earlier ones.
@@ -52,11 +51,6 @@ func WithMinIdleConns(n int) Option {
 	return func(c *Config) { c.MinIdleConns = n }
 }
 
-// WithHeartbeatSeconds sets how long a stored heartbeat key stays alive.
-func WithHeartbeatSeconds(seconds int) Option {
-	return func(c *Config) { c.HeartbeatSeconds = seconds }
-}
-
 func defaultConfig() Config {
 	return Config{
 		Host:             "localhost",
@@ -65,7 +59,6 @@ func defaultConfig() Config {
 		DB:               0,
 		PoolSize:         10,
 		MinIdleConns:     2,
-		HeartbeatSeconds: 120,
 	}
 }
 
@@ -109,11 +102,6 @@ func optionsFromEnv() ([]Option, error) {
 	if err != nil {
 		return nil, err
 	}
-	heartbeat, err := envInt("HEARTBEAT_SECONDS", base.HeartbeatSeconds)
-	if err != nil {
-		return nil, err
-	}
-
 	return []Option{
 		WithHost(envString("REDIS_HOST", base.Host)),
 		WithPort(port),
@@ -121,7 +109,6 @@ func optionsFromEnv() ([]Option, error) {
 		WithDB(db),
 		WithPoolSize(poolSize),
 		WithMinIdleConns(minIdle),
-		WithHeartbeatSeconds(heartbeat),
 	}, nil
 }
 
@@ -140,9 +127,6 @@ func (c Config) validate() error {
 	}
 	if c.MinIdleConns < 0 || c.MinIdleConns > c.PoolSize {
 		return fmt.Errorf("REDIS_MIN_IDLE_CONNS must be between 0 and REDIS_POOL_SIZE")
-	}
-	if c.HeartbeatSeconds < 1 {
-		return fmt.Errorf("HEARTBEAT_SECONDS must be at least 1")
 	}
 	return nil
 }

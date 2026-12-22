@@ -11,13 +11,13 @@ import (
 	"github.com/KhaledMo94/go-chat/internal/user"
 )
 
-// Heartbeat stores and checks user presence.
+// Heartbeat stores and checks app presence.
 type Heartbeat struct {
-	heartbeats *service.HeartbeatService
+	heartbeats service.HeartbeatService
 }
 
 // NewHeartbeat returns the heartbeat handlers.
-func NewHeartbeat(heartbeats *service.HeartbeatService) *Heartbeat {
+func NewHeartbeat(heartbeats service.HeartbeatService) *Heartbeat {
 	return &Heartbeat{heartbeats: heartbeats}
 }
 

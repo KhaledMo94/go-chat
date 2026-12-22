@@ -12,6 +12,7 @@ go run ./cmd/admin user create --name Ada --email ada@example.com --password sec
 
 go run ./cmd/admin user get --id 1
 go run ./cmd/admin user get --email ada@example.com
+go run ./cmd/admin user list
 
 go run ./cmd/admin user update --id 1 --name Ada Lovelace
 go run ./cmd/admin user update --id 1 --email ada@example.com --password new-secret --image https://example.com/ada.png --fcm device-token --rotate-token

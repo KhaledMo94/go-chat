@@ -26,5 +26,5 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: admin user <create|get|update|delete>")
+	fmt.Fprintln(os.Stderr, "usage: admin user <create|get|list|update|delete>")
 }

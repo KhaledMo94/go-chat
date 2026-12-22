@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -17,7 +18,8 @@ import (
 	"github.com/KhaledMo94/go-chat/internal/handler"
 	"github.com/KhaledMo94/go-chat/internal/hub"
 	"github.com/KhaledMo94/go-chat/internal/logger"
-	userrepo "github.com/KhaledMo94/go-chat/internal/repository/postgres"
+	"github.com/KhaledMo94/go-chat/internal/pubsub"
+	pgrepo "github.com/KhaledMo94/go-chat/internal/repository/postgres"
 	redisrepo "github.com/KhaledMo94/go-chat/internal/repository/redis"
 	"github.com/KhaledMo94/go-chat/internal/service"
 )
@@ -47,28 +49,84 @@ func run() error {
 	}
 	defer db.Close()
 
+	chatRepository := pgrepo.NewChatRepository(db)
+	chats, err := chatRepository.ListAll(context.Background())
+	if err != nil {
+		return fmt.Errorf("load chats: %w", err)
+	}
+
 	cache, err := redis.New(context.Background(), cfg.Redis)
 	if err != nil {
 		return err
 	}
 	defer cache.Close()
 
-	userRepository := userrepo.NewUserRepository(db)
-	userService := service.NewUserService(userRepository, userRepository, userRepository, userRepository)
+	serverPubSub, err := redisrepo.SubscribeToServerChannel(shutdownSignalCtx, cache, cfg.ServerID)
+	if err != nil {
+		return err
+	}
+	defer serverPubSub.Close()
+	serverMessages := serverPubSub.Channel()
 
-	heartbeatRepository := redisrepo.NewHeartbeatRepository(cache, cfg.Redis.HeartbeatSeconds)
+	userRepository := pgrepo.NewUserRepository(db)
+	userService := service.NewUserService(userRepository, userRepository, userRepository, userRepository)
+	chatMembers := redisrepo.NewChatMembersRepository(cache)
+
+	heartbeatRepository := redisrepo.NewHeartbeatRepository(cache)
 	heartbeatService := service.NewHeartbeatService(heartbeatRepository)
 	heartbeatHandler := handler.NewHeartbeat(heartbeatService)
+	connectionHeartbeatRepository := redisrepo.NewConnectionHeartbeatRepository(cache)
+	connectionHeartbeatService := service.NewConnectionHeartbeatService(connectionHeartbeatRepository, cfg.ServerID)
+	connectionHeartbeatHandler := handler.NewConnectionHeartbeat(connectionHeartbeatService)
+	serverMessagePublisher := redisrepo.NewServerMessagePublisher(cache)
+	messageRouter := service.NewServerMessageRouter(
+		connectionHeartbeatService,
+		serverMessagePublisher,
+		redisrepo.ServerPubSubChannel(cfg.ServerID),
+	)
 
 	healthHandler := handler.NewHealth([]handler.NamedPinger{
 		{Name: "postgres", Pinger: db},
 		{Name: "redis", Pinger: cache},
 	})
 
-	chatHub := hub.NewHub()
+	chatHub := hub.NewHub(chats, messageRouter)
+	chatService := service.NewChatService(
+		chatRepository, chatRepository, chatRepository, userRepository, chatMembers, chatHub,
+	)
+	chatHandler := handler.NewChat(chatService)
 	go chatHub.Run()
+	go func() {
+		for {
+			select {
+			case <-shutdownSignalCtx.Done():
+				return
+			case message, ok := <-serverMessages:
+				if !ok {
+					return
+				}
+				var delivery pubsub.UserDelivery
+				if err := json.Unmarshal([]byte(message.Payload), &delivery); err != nil {
+					logger.Error("decode Redis user delivery", "error", err, "channel", message.Channel)
+					continue
+				}
+				select {
+				case chatHub.Deliver <- delivery:
+				case <-shutdownSignalCtx.Done():
+					return
+				}
+			}
+		}
+	}()
 
-	h := handler.New(healthHandler, heartbeatHandler, handler.NewSocket(chatHub), handler.Authenticate(userService))
+	h := handler.New(
+		healthHandler,
+		heartbeatHandler,
+		connectionHeartbeatHandler,
+		chatHandler,
+		handler.NewSocket(chatHub, chatMembers),
+		handler.Authenticate(userService),
+	)
 	const addr = ":8080"
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {

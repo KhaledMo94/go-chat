@@ -7,38 +7,31 @@ import (
 	"github.com/KhaledMo94/go-chat/internal/repository"
 )
 
-// HeartbeatService stores and reads a user's heartbeat.
-type HeartbeatService struct {
+// HeartbeatService defines the heartbeat operations used by HTTP handlers.
+type HeartbeatService interface {
+	Store(ctx context.Context, userID int64) error
+	Online(ctx context.Context, userID int64) (bool, error)
+}
+
+type heartbeatService struct {
 	store repository.HeartbeatStore
 }
 
-// NewHeartbeatService returns a heartbeat service.
-func NewHeartbeatService(store repository.HeartbeatStore) *HeartbeatService {
-	return &HeartbeatService{store: store}
+// NewHeartbeatService returns a service for tracking app presence.
+func NewHeartbeatService(store repository.HeartbeatStore) HeartbeatService {
+	return &heartbeatService{store: store}
 }
 
-// Store refreshes the heartbeat for a user id.
-func (s *HeartbeatService) Store(ctx context.Context, userID int64) error {
+// Store marks the authenticated user's app as open.
+func (s *heartbeatService) Store(ctx context.Context, userID int64) error {
 	if userID < 1 {
 		return fmt.Errorf("store heartbeat: user id is required")
 	}
 	return s.store.Store(ctx, userID)
 }
 
-// Get reads the heartbeat stored for a user id.
-func (s *HeartbeatService) Get(ctx context.Context, userID int64) (string, error) {
-	if userID < 1 {
-		return "", fmt.Errorf("get heartbeat: user id is required")
-	}
-	value, err := s.store.Get(ctx, userID)
-	if err != nil {
-		return "", err
-	}
-	return value, nil
-}
-
-// Online reports whether the user has a live heartbeat.
-func (s *HeartbeatService) Online(ctx context.Context, userID int64) (bool, error) {
+// Online reports whether the user's app-presence heartbeat is still live.
+func (s *heartbeatService) Online(ctx context.Context, userID int64) (bool, error) {
 	if userID < 1 {
 		return false, fmt.Errorf("heartbeat online: user id is required")
 	}

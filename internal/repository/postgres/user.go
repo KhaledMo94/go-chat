@@ -22,10 +22,11 @@ func NewUserRepository(db *pg.DB) *UserRepository {
 }
 
 var (
-	_ repository.UserRetriever = (*UserRepository)(nil)
-	_ repository.UserCreator   = (*UserRepository)(nil)
-	_ repository.UserUpdater   = (*UserRepository)(nil)
-	_ repository.UserRemover   = (*UserRepository)(nil)
+	_ repository.UserRetriever      = (*UserRepository)(nil)
+	_ repository.UserEmailRetriever = (*UserRepository)(nil)
+	_ repository.UserCreator        = (*UserRepository)(nil)
+	_ repository.UserUpdater        = (*UserRepository)(nil)
+	_ repository.UserRemover        = (*UserRepository)(nil)
 )
 
 func (r *UserRepository) GetByID(ctx context.Context, id int64) (model.User, error) {
@@ -35,6 +36,25 @@ func (r *UserRepository) GetByID(ctx context.Context, id int64) (model.User, err
 		return model.User{}, fmt.Errorf("get user %d: %w", id, err)
 	}
 	return user, nil
+}
+
+func (r *UserRepository) GetAll(ctx context.Context) ([]model.User, error) {
+	var users []model.User
+	if err := r.db.WithContext(ctx).Order("id ASC").Find(&users).Error; err != nil {
+		return nil, fmt.Errorf("get all users: %w", err)
+	}
+	return users, nil
+}
+
+func (r *UserRepository) GetByEmails(ctx context.Context, emails []string) ([]model.User, error) {
+	var users []model.User
+	if len(emails) == 0 {
+		return users, nil
+	}
+	if err := r.db.WithContext(ctx).Where("email IN ?", emails).Order("id ASC").Find(&users).Error; err != nil {
+		return nil, fmt.Errorf("get users by emails: %w", err)
+	}
+	return users, nil
 }
 
 func (r *UserRepository) GetByEmail(ctx context.Context, email string) (model.User, error) {

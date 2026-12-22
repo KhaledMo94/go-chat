@@ -2,24 +2,25 @@ package handler
 
 import (
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/KhaledMo94/go-chat/internal/client"
 	"github.com/KhaledMo94/go-chat/internal/hub"
 	"github.com/KhaledMo94/go-chat/internal/logger"
+	"github.com/KhaledMo94/go-chat/internal/repository"
 	"github.com/KhaledMo94/go-chat/internal/user"
 )
 
 // Socket upgrades authenticated requests and joins them to the hub.
 type Socket struct {
-	hub *hub.Hub
+	hub         *hub.Hub
+	chatMembers repository.ChatMemberAuthorizer
 }
 
 // NewSocket returns the websocket handler.
-func NewSocket(h *hub.Hub) *Socket {
-	return &Socket{hub: h}
+func NewSocket(h *hub.Hub, chatMembers repository.ChatMemberAuthorizer) *Socket {
+	return &Socket{hub: h, chatMembers: chatMembers}
 }
 
 // Connect handles GET /connect.
@@ -36,7 +37,7 @@ func (s *Socket) Connect(c *gin.Context) {
 		return
 	}
 
-	cl := client.New(strconv.FormatInt(record.ID, 10), conn, s.hub)
+	cl := client.New(record.ID, conn, s.hub, s.chatMembers)
 	s.hub.Register <- cl
 	go cl.WritePump()
 	go cl.ReadPump()

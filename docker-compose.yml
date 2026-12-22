@@ -38,6 +38,7 @@ services:
     env_file:
       - .env
     environment:
+      SERVER_ID: app
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
       REDIS_HOST: redis
@@ -53,7 +54,35 @@ services:
       redis:
         condition: service_healthy
 
+  app2:
+    build:
+      context: .
+      target: development
+    image: go-chat:dev
+    working_dir: /app
+    command: ["air", "-c", ".air.toml"]
+    env_file:
+      - .env
+    environment:
+      SERVER_ID: app2
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    ports:
+      - "8081:8080"
+    volumes:
+      - .:/app
+      - gomod:/go/pkg/mod
+      - app2_tmp:/app/tmp
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
 volumes:
   postgres_data:
   redis_data:
   gomod:
+  app2_tmp:

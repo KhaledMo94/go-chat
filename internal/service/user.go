@@ -44,6 +44,11 @@ func (s *UserService) GetByID(ctx context.Context, id int64) (model.User, error)
 	return user, nil
 }
 
+// GetAll returns all users ordered by ID.
+func (s *UserService) GetAll(ctx context.Context) ([]model.User, error) {
+	return s.retriever.GetAll(ctx)
+}
+
 // GetByBearerToken returns the user for a plain bearer token.
 func (s *UserService) GetByBearerToken(ctx context.Context, token string) (model.User, error) {
 	token = strings.TrimSpace(token)

@@ -5,7 +5,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"strings"
+	"text/tabwriter"
 
 	"github.com/KhaledMo94/go-chat/internal/config/load"
 	"github.com/KhaledMo94/go-chat/internal/config/postgres"
@@ -17,19 +19,21 @@ import (
 
 func userCommand(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: admin user <create|get|update|delete>")
+		return fmt.Errorf("usage: admin user <create|get|list|update|delete>")
 	}
 	switch args[0] {
 	case "create":
 		return createUser(args[1:])
 	case "get":
 		return getUser(args[1:])
+	case "list":
+		return listUsers(args[1:])
 	case "update":
 		return updateUser(args[1:])
 	case "delete":
 		return deleteUser(args[1:])
 	default:
-		return fmt.Errorf("usage: admin user <create|get|update|delete>")
+		return fmt.Errorf("usage: admin user <create|get|list|update|delete>")
 	}
 }
 
@@ -98,6 +102,25 @@ func getUser(args []string) error {
 		return err
 	}
 	printUser(&record)
+	return nil
+}
+
+func listUsers(args []string) error {
+	if len(args) > 0 {
+		return fmt.Errorf("list users: this command does not accept arguments")
+	}
+
+	svc, closeDB, err := openUserService()
+	if err != nil {
+		return err
+	}
+	defer closeDB()
+
+	records, err := svc.GetAll(context.Background())
+	if err != nil {
+		return err
+	}
+	printUsers(records)
 	return nil
 }
 
@@ -205,6 +228,15 @@ func printUser(record *model.User) {
 	fmt.Printf("image: %s\n", deref(record.Image))
 	fmt.Printf("fcm_token: %s\n", deref(record.FCMToken))
 	fmt.Printf("bearer_token: %s\n", deref(record.BearerToken))
+}
+
+func printUsers(records []model.User) {
+	writer := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(writer, "ID\tNAME\tEMAIL")
+	for _, record := range records {
+		fmt.Fprintf(writer, "%d\t%s\t%s\n", record.ID, record.Name, record.Email)
+	}
+	_ = writer.Flush()
 }
 
 func deref(value *string) string {
